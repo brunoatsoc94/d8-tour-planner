@@ -1,0 +1,24 @@
+{
+  "name": "D8 Tour Planner",
+  "short_name": "D8 Tour",
+  "description": "Planificateur et suivi de tournée pour ravitailleurs de machines D8",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#030508",
+  "theme-color": "#030508",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./d8_icon_192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./d8_icon_512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ]
+}

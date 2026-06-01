@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>D8 Tour Planner</title>
+  
+  <!-- SEO & PWA Meta -->
+  <meta name="description" content="Planificateur de tournée mobile pour les ravitailleurs de machines à café et snack D8. Optimisation de trajets, checklists machines et mode hors-ligne.">
+  <meta name="theme-color" content="#030508">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="d8_icon_192.png">
+  
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  
+  <!-- Leaflet & Tesseract JS CDNs -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+</head>
+<body>
+
+  <!-- Offline Warning Banner -->
+  <div id="offline-banner" class="offline-banner">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M1 1l22 22M16.72 11.06A10.94 10.94 0 0119 12.5M5 12.5a10.94 10.94 0 015.83-2.84M8.5 16.5a5 5 0 015.68-.88M10.5 19.5a1.5 1.5 0 013 0"/></svg>
+    Mode Hors-ligne (Données sauvegardées en local)
+  </div>
+
+  <div class="app-container">
+    
+    <!-- Top Header Sticky -->
+    <header>
+      <div class="header-top">
+        <div class="logo-container">
+          <div class="logo-icon">D8</div>
+          <span class="logo-text">Tour Planner</span>
+        </div>
+        <div class="date-badge" id="current-date-badge">Lundi 01/06/26</div>
+      </div>
+      
+      <div class="progress-section">
+        <div class="progress-info">
+          <span id="progress-text">0 / 0 sites visités (0%)</span>
+          <span class="text-bold">Progression</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill" id="progress-bar"></div>
+        </div>
+      </div>
+    </header>
+    
+    <!-- Main Interactive Dashboard -->
+    <main>
+      
+      <!-- TAB 1: SITE LIST / TOUR -->
+      <section id="tournee-tab" class="tab-content active">
+        <!-- Starting Point Selector -->
+        <div class="glass-card" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 4px; padding: 12px 16px;">
+          <span class="input-label" style="font-weight: 700; letter-spacing: 0.5px;">Départ de la Tournée</span>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <select id="start-point-select" class="form-input" style="flex: 1; font-weight: 600; background-color: rgba(0,0,0,0.3); border: 1px solid var(--card-border);">
+              <option value="gps">📍 Ma Position GPS (Actuelle)</option>
+              <option value="depot">🏢 Dépôt D8 (Gennevilliers)</option>
+              <option value="home">🏠 Mon Domicile</option>
+            </select>
+            <button class="btn btn-accent" id="edit-start-btn" style="padding: 10px;" title="Configurer les adresses">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            </button>
+          </div>
+          
+          <!-- Editing start locations (hidden by default) -->
+          <div id="start-point-config" class="hidden" style="flex-direction: column; gap: 10px; margin-top: 6px; border-top: 1px solid var(--card-border); padding-top: 10px;">
+            <div class="input-group">
+              <span class="input-label">Adresse du Dépôt D8</span>
+              <input type="text" id="config-depot-addr" class="form-input" value="14 Rue des Cabœufs, Gennevilliers 92230">
+            </div>
+            <div class="input-group">
+              <span class="input-label">Adresse de votre Domicile</span>
+              <input type="text" id="config-home-addr" class="form-input" placeholder="Ex: 5 Rue de Paris, Asnières" value="">
+            </div>
+            <div style="display:flex; justify-content: flex-end; gap:8px;">
+              <button class="btn" id="cancel-start-config-btn" style="padding: 6px 12px; font-size: 0.8rem;">Annuler</button>
+              <button class="btn btn-primary" id="save-start-config-btn" style="padding: 6px 12px; font-size: 0.8rem;">Enregistrer</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="action-banner">
+          <button class="btn btn-primary" id="optimize-route-btn" title="Ordonne les clients de manière optimale en commençant par le plus proche">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6M17 19l3-3-3-3M7 5l-3 3 3 3"/></svg>
+            Optimiser
+          </button>
+          <button class="btn btn-accent" id="gps-route-btn" title="Ouvre l'itinéraire complet dans Google Maps avec le trafic en temps réel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon><line x1="9" y1="3" x2="9" y2="18"></line><line x1="15" y1="6" x2="15" y2="21"></line></svg>
+            GPS Trafic
+          </button>
+          <button class="btn" id="reset-tour-btn" title="Réinitialiser l'état des machines et clients">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 11-.57-8.38l5.67-5.67"/></svg>
+            Effacer
+          </button>
+        </div>
+        
+        <div class="section-label">Ordre de Passage (Glisser-Déposer pour modifier)</div>
+        <div class="site-list" id="site-list-container">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+      
+      <!-- TAB 2: GEOLOCATION / MAP -->
+      <section id="carte-tab" class="tab-content">
+        <div class="glass-card map-card">
+          <div id="map"></div>
+        </div>
+        <div class="glass-card" style="padding: 12px 16px;">
+          <div class="info-header">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+            <span style="font-weight:600; font-size:0.9rem;">Itinéraire Routier</span>
+          </div>
+          <p class="info-text">Les marqueurs affichent votre ordre de passage (1, 2, 3...). Cliquez sur un marqueur pour voir l'adresse et ouvrir instantanément la fiche de ravitaillement du client.</p>
+        </div>
+      </section>
+      
+      <!-- TAB 3: IMPORT SHEETS (OCR / TEXT) -->
+      <section id="import-tab" class="tab-content">
+        <div class="glass-card import-section">
+          <div class="info-header">
+            <span class="info-title">Importer une nouvelle feuille</span>
+          </div>
+          <p class="info-text">Vous pouvez prendre en photo une nouvelle feuille de route pour que l'intelligence artificielle en extraie automatiquement les machines et adresses, ou saisir le texte directement.</p>
+          
+          <!-- Photo drop area -->
+          <div class="upload-area" id="upload-area">
+            <svg class="upload-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
+            </svg>
+            <span class="upload-text">Prendre en photo la feuille ou <span>parcourir</span></span>
+            <input type="file" id="ocr-file-input" class="file-input" accept="image/*" capture="environment">
+          </div>
+          
+          <!-- OCR Loading indicator -->
+          <div class="ocr-loader" id="ocr-loader">
+            <div class="spinner"></div>
+            <span class="ocr-progress" id="ocr-progress-text">Lecture de l'image...</span>
+          </div>
+          
+          <div class="paste-area">
+            <span class="input-label">Vérification ou Saisie manuelle du texte</span>
+            <textarea id="import-textarea" class="form-input form-textarea" placeholder="Collez le texte de la feuille ici...
+Format attendu:
+Nom Client
+Adresse Code-Postal
+Nom Machine Code-Machine Emplacement" rows="8"></textarea>
+          </div>
+          
+          <div style="display: flex; gap: 10px; margin-top: 10px;">
+            <button class="btn btn-primary" id="import-text-btn" style="flex:1;">
+              Confirmer l'Importation
+            </button>
+            <button class="btn btn-accent" id="load-demo-btn" title="Charger la tournée de démonstration du mardi 02/06/26">
+              Tournée Démo (Mardi)
+            </button>
+          </div>
+        </div>
+      </section>
+      
+      <!-- TAB 4: APP GUIDE / DETAILS -->
+      <section id="info-tab" class="tab-content">
+        <div class="glass-card info-section">
+          <div class="info-header">
+            <span class="info-title">Guide de Ravitaillement D8</span>
+          </div>
+          <p class="info-text">Bienvenue pour votre premier jour ! Voici quelques conseils pour mener à bien votre tournée :</p>
+          
+          <div class="info-list">
+            <div class="info-list-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+              <div>
+                <span class="text-bold" style="color:var(--text-primary);">Ravitaillement :</span>
+                Rechargez les grains de café, le lait, le chocolat, les gobelets et les snacks. Assurez-vous de bien fermer les bacs.
+              </div>
+            </div>
+            <div class="info-list-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+              <div>
+                <span class="text-bold" style="color:var(--text-primary);">Nettoyage :</span>
+                Videz les bacs à marc de café, nettoyez la grille égouttoir et passez un coup de lingette sur les buses de distribution.
+              </div>
+            </div>
+            <div class="info-list-item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01" stroke="var(--accent-red)"></path></svg>
+              <div>
+                <span class="text-bold" style="color:var(--accent-red);">Pannes et Signalements :</span>
+                Si un monnayeur est coincé ou si un lecteur de carte ne répond pas, activez le signalement de panne et décrivez le problème dans la fiche du client.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card">
+          <div class="info-header">
+            <span class="info-title" style="color:var(--accent-cyan)">Support Agence D8</span>
+          </div>
+          <p class="info-text" style="margin-bottom: 12px;">En cas de problème technique majeur avec une machine ou de retard sur la tournée, contactez le chef de secteur :</p>
+          <a href="tel:0147989214" class="contact-item">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z"/></svg>
+            Appeler l'Agence de Gennevilliers
+          </a>
+        </div>
+      </section>
+      
+    </main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="bottom-nav">
+      <button class="nav-tab active" data-tab="tournee">
+        <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+        Tournée
+      </button>
+      <button class="nav-tab" data-tab="carte">
+        <svg viewBox="0 0 24 24"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4zM8 2v16M16 6v16"/></svg>
+        Carte
+      </button>
+      <button class="nav-tab" data-tab="import">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+        Importer
+      </button>
+      <button class="nav-tab" data-tab="info">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        Infos
+      </button>
+    </nav>
+    
+    <!-- Site Details slide-up drawer modal -->
+    <div id="drawer-overlay" class="drawer-overlay">
+      <div class="drawer" id="drawer">
+        <div class="drawer-handle"></div>
+        
+        <div class="drawer-header">
+          <div class="drawer-title-area">
+            <span class="drawer-title" id="drawer-site-name">Nom du Client</span>
+            <span class="drawer-subtitle" id="drawer-site-addr">Adresse</span>
+          </div>
+          <button class="close-btn" id="close-drawer-btn" aria-label="Fermer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        
+        <div class="drawer-content">
+          <!-- Call and Navigate quick buttons -->
+          <div class="contact-bar">
+            <a href="#" class="contact-item" id="drawer-call-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z"/></svg>
+              Appeler
+            </a>
+            <a href="#" target="_blank" class="contact-item" id="drawer-map-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon><line x1="9" y1="3" x2="9" y2="18"></line><line x1="15" y1="6" x2="15" y2="21"></line></svg>
+              Itinéraire GPS
+            </a>
+          </div>
+          
+          <div class="section-label">Machines de ce site</div>
+          
+          <div class="machine-card-list" id="drawer-machines-container">
+            <!-- Populated by JS -->
+          </div>
+          
+          <div class="drawer-actions">
+            <button class="btn btn-primary" id="save-drawer-btn">
+              Valider la fiche client
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
